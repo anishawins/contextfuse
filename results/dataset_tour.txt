@@ -1,0 +1,215 @@
+
+============================================================================
+1. ViDoRe V3 Computer Science   (vidore/vidore_v3_computer_science, CC BY 4.0)
+============================================================================
+  Role: primary RETRIEVAL benchmark. Four tables, all split 'test'.
+
+--- corpus: 1,360 rows x 5 columns -----------------------------------------
+    corpus_id                    Value('int64')
+    image                        Image(mode=None, decode=True)
+    doc_id                       Value('string')
+    markdown                     Value('string')
+    page_number_in_doc           Value('int64')
+  sample row 0:
+    corpus_id                    0
+    image                        <PIL image 1700x2200 RGB>
+    doc_id                       'Introduction_to_Python_Programming'
+    markdown                     'openstax TM Introduction to Python P'
+    page_number_in_doc           0
+  image sizes (sampled 1 in 25): {(1700, 2200): 55}
+  markdown chars per page      min 0      median 2393   mean 2375.4   max 4992
+  pages with empty markdown     2
+  pages per document            {'Introduction_to_Python_Programming': 415, 'Introduction_to_Computer_Science': 945}
+
+--- documents_metadata: 2 rows x 9 columns ---------------------------------
+    file_name                    Value('string')
+    doc_id                       Value('string')
+    url                          Value('string')
+    doc_type                     Value('string')
+    doc_language                 Value('string')
+    doc_year                     Value('int64')
+    visual_types                 List(Value('string'))
+    page_number                  Value('int64')
+    license                      Value('string')
+  sample row 0:
+    file_name                    'Introduction_to_Computer_Science.pdf'
+    doc_id                       'Introduction_to_Computer_Science'
+    url                          'https://openstax.org/details/books/introduction-computer-science'
+    doc_type                     'textbook'
+    doc_language                 'english'
+    doc_year                     2024
+    visual_types                 ['image', 'table', 'infographic', 'text', 'chart']
+    page_number                  945
+    license                      'Textbook content produced by OpenStax is licensed under a Creative Commons Attribution 4....
+
+--- queries: 1,290 rows x 12 columns ---------------------------------------
+    query_id                     Value('int64')
+    query                        Value('string')
+    language                     Value('string')
+    query_types                  List(Value('string'))
+    query_format                 Value('string')
+    content_type                 List(Value('string'))
+    raw_answers                  List(Value('string'))
+    query_generator              Value('string')
+    query_generation_pipeline    Value('string')
+    source_type                  Value('string')
+    query_type_for_generation    Value('string')
+    answer                       Value('string')
+  sample row 0:
+    query_id                     0
+    query                        "Is a variable name starting with a digit allowed in Python according to the document's co...
+    language                     'english'
+    query_types                  ['boolean']
+    query_format                 'question'
+    content_type                 ['Text']
+    raw_answers                  ["No, a variable name starting with a digit is not allowed in Python according to the docu...
+    query_generator              'sdg'
+    query_generation_pipeline    'custom_pipeline'
+    source_type                  'summary'
+    query_type_for_generation    'boolean'
+    answer                       "No, a variable name starting with a digit is not allowed in Python according to the docum...
+  language                     {'english': 215, 'french': 215, 'spanish': 215, 'italian': 215, 'german': 215, 'portuguese': 215}
+  query_generator              {'sdg': 630, 'human': 660}
+  query_format                 {'question': 690, 'keyword': 210, 'instruction': 390}
+  source_type                  {'summary': 882, 'image': 408}
+  query_types                  {'extractive': 444, 'open-ended': 402, 'compare-contrast': 354, 'enumerative': 252, 'multi-hop': 138, 'boolean': 120, 'numerical': 48}
+  query length (chars)         min 21     median 106    mean 118.5    max 591
+
+--- qrels: 6,294 rows x 5 columns ------------------------------------------
+    query_id                     Value('int64')
+    corpus_id                    Value('int64')
+    score                        Value('int64')
+    content_type                 List(Value('string'))
+    bounding_boxes               List({'annotator': Value('int64'), 'x1': Val
+  sample row 0:
+    query_id                     0
+    corpus_id                    157
+    score                        2
+    content_type                 ['Text']
+    bounding_boxes               [{'annotator': 0, 'x1': 182, 'x2': 1506, 'y1': 666, 'y2': 821}]
+  score distribution           {1: 5262, 2: 1032}
+  content_type                 {'Text': 5820, 'Table': 906, 'Infographic': 498, 'Other': 132, 'Chart': 102, 'Image': 42, 'N/A (If relevance score=0)': 18}
+  relevant pages per query     min 1      median 4      mean 4.9      max 21
+  pages relevant to >=1 query   589 of 1360
+
+  local HF datasets cache (all datasets): 4,874 MB
+  structure note: 1290 queries = 215 english x 6 languages; 215 english = 213 distinct needs (2 asked twice);
+  splits in this project are BY NEED (dev 108 / test 107 english).
+
+
+============================================================================
+2. IIIT 5K-Word   (CVIT, IIIT Hyderabad - no licence stated, citation requested)
+============================================================================
+  Role: OCR TEST set. Cropped real-world word images.
+
+--- files ------------------------------------------------------------------
+    README                          3 KB
+    lexicon.txt                  4679 KB
+    test/                     3000 images
+    testCharBound.mat             152 KB
+    testdata.mat                21527 KB
+    train/                    2000 images
+    trainCharBound.mat             97 KB
+    traindata.mat               13983 KB
+  total on disk: 104 MB
+
+--- traindata.mat: 2000 records --------------------------------------------
+  fields: ['ImgName', 'GroundTruth', 'smallLexi', 'mediumLexi']
+    train/1009_2.png       GroundTruth='YOU'          smallLexi=50 words
+    train/1017_1.png       GroundTruth='RESCUE'       smallLexi=50 words
+    train/1017_2.png       GroundTruth='MISSION'      smallLexi=50 words
+    train/1021_1.png       GroundTruth='HOME'         smallLexi=50 words
+  label length                 min 1      median 4      mean 4.8      max 22
+  labels containing a digit     249 (12.4%)
+  image width  (first 300)     min 12     median 74     mean 102.9    max 1300
+  image height (first 300)     min 13     median 34     mean 45.5     max 564
+
+--- testdata.mat: 3000 records ---------------------------------------------
+  fields: ['ImgName', 'GroundTruth', 'smallLexi', 'mediumLexi']
+    test/1002_1.png        GroundTruth='PRIVATE'      smallLexi=50 words
+    test/1002_2.png        GroundTruth='PARKING'      smallLexi=50 words
+    test/1009_1.png        GroundTruth='SALUTES'      smallLexi=50 words
+    test/100_1.png         GroundTruth='DOLCE'        smallLexi=50 words
+  label length                 min 1      median 5      mean 5.1      max 22
+  labels containing a digit     275 (9.2%)
+  image width  (first 300)     min 9      median 71     mean 105.3    max 840
+  image height (first 300)     min 13     median 34     mean 44.4     max 258
+
+  lexicon.txt: 503,370 words (large lexicon, Weinman et al. 2009)
+
+
+============================================================================
+4. Flickr30k   (image-caption pairs - LoRA fine-tuning)
+============================================================================
+
+--- nlphuji/flickr_1k_test_image_text_retrieval: 1,000 rows   [TEST (standard 1k split)] 
+    image                        Image(mode=None, decode=True)
+    caption                      List(Value('string'))
+    sentids                      List(Value('int64'))
+    imgid                        List(Value('int64'))
+    split                        Value('string')
+    filename                     Value('string')
+    tokens                       List(List(Value('string')))
+    sentid                       List(Value('int64'))
+  sample: 1007129816.jpg  image (500, 461)  5 captions
+    - The man with pierced ears is wearing glasses and an orange hat.
+    - A man with glasses is wearing a beer can crocheted hat.
+    - A man with gauges and glasses is wearing a Blitz hat.
+
+--- lmms-lab/flickr30k: 31,783 rows   [TRAIN POOL] -------------------------
+    image                        Image(mode=None, decode=True)
+    caption                      List(Value('string'))
+    sentids                      List(Value('string'))
+    img_id                       Value('string')
+    filename                     Value('string')
+  sample: 1000092795.jpg  image (333, 500)  5 captions
+    - Two young guys with shaggy hair look at their hands while hanging out in the yard .
+    - Two young  White males are outside near many bushes .
+    - Two men in green shirts are standing in a yard .
+
+  test images also present in the pool: 1000  -> removed before training (leakage control)
+  training pool after removal: 30,783 images, 153,915 captions
+
+  cached embedding manifest: {'pool_repo': 'lmms-lab/flickr30k', 'test_repo': 'nlphuji/flickr_1k_test_image_text_retrieval', 'match_column': 'filename', 'removed_for_leakage': 1000, 'train_images': 29283, 'val_images': 1500, 'test_images': 1000, 'pool_captions': 153915, 'test_captions': 5000, 'model': 'google/siglip2-base-patch16-224', 'dim': 768, 'device': 'mps', 'limited_to': None}
+
+
+============================================================================
+5. Personal screenshots   (local only, never committed)
+============================================================================
+  folder               /Users/anishaantony/Downloads/personal_ss
+  images               99
+  near_duplicates      1
+  skipped              0
+  ocr_engine           apple_vision
+  model                google/siglip2-base-patch16-224
+  embedding_dim        768
+  record fields: ['id', 'path', 'filename', 'sha256', 'phash', 'width', 'height', 'bytes', 'mtime_iso', 'source', 'ocr_text', 'ocr_confidence', 'ocr_engine', 'duplicate_of']
+  OCR chars per image          min 0      median 510    mean 628.8    max 3520
+  images with no text           4
+  mean OCR confidence           0.942
+  file types                    {'.jpg': 23, '.heic': 16, '.png': 55, '.jpeg': 5}
+
+
+============================================================================
+3. MJSynth / Synth90k   (Oxford VGG - synthetic word renderings)
+============================================================================
+  Role: OCR TRAINING data only. Never used for scoring.
+  archive: /Users/anishaantony/Downloads/mjsynth.tar.gz
+  size   : 9.95 GB   sha256 63f32b3584774019...
+  layout : mnt/ramdisk/max/90kDICT32px/<dir>/<n>/<idx>_<WORD>_<lexidx>.jpg
+           + annotation_train/val/test.txt, lexicon.txt, imlist.txt
+
+--- extracted subset: 203,236 images ---------------------------------------
+  selection rule   : sha1(member_name)[:8] % 44 == 0  (deterministic, order-independent)
+  official splits  : {'test': 21520, 'val': 19199, 'train': 162517}
+  charset (62)    : 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz
+  label length                 min 1      median 8      mean 8.1      max 23
+  labels containing a digit     413 (0.20%)  <- why the CRNN is weak on digits
+  sample records:
+    images/169_deliberations_20271.jpg label='deliberations' split=test
+    images/150_Mas_46949.jpg           label='Mas'          split=test
+    images/130_SCHOOLBOY_68342.jpg     label='SCHOOLBOY'    split=test
+    images/79_encouragingly_25613.jpg  label='encouragingly' split=test
+    images/403_Mahabharata_46060.jpg   label='Mahabharata'  split=test
+  subset on disk: 1,224 MB
+

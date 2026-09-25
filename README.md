@@ -6,9 +6,10 @@ Search your own images in natural language. ContextFuse combines a vision-langua
 transformer, OCR, and lexical retrieval, then reranks with a network trained on
 preference pairs. Everything runs on your machine; no image or embedding leaves it.
 
-Two networks are trained here from scratch: a **433-parameter RankNet reranker** that
-learns how to combine retrieval signals, and an **8.3M-parameter CNN→BiLSTM→CTC word
-recognizer** evaluated against a production OCR engine.
+Three models are trained here: a **433-parameter RankNet reranker** that learns how to
+combine retrieval signals, an **8.3M-parameter CNN→BiLSTM→CTC word recognizer**
+evaluated against a production OCR engine, and a **LoRA fine-tune of SigLIP 2** that
+improves Flickr30k Recall@1 from 0.738 to 0.800 while training 0.157% of parameters.
 
 ```
 $ python scripts/search.py "postgres connection refused"
@@ -51,6 +52,41 @@ on two datasets.** Degradation was invariant to a 30× learning-rate range and t
 1000× difference in training-set size, which localises the cause to the objective
 rather than to optimisation or data volume. Reported as a negative result; changing
 the encoder itself remains untested.
+
+### Fine-tuning: LoRA on SigLIP 2
+
+Low-rank adaptation of the vision and text towers' query and value projections
+(rank 8, α = 16), implemented from the paper in `src/contextfuse/lora.py`. Trained on
+29,783 Flickr30k images for two epochs — 47 minutes on an Apple M-series GPU.
+
+| | Recall@1 | Recall@5 | Recall@10 |
+|---|---:|---:|---:|
+| SigLIP 2 zero-shot | 0.7380 | 0.9130 | 0.9500 |
+| **+ LoRA (ours)** | **0.8002** | **0.9486** | **0.9738** |
+| | **+8.4%** | **+3.9%** | **+2.5%** |
+
+**589,824 trainable parameters of 375,777,794 — 0.157%.** Because `B` is initialised to
+zero, the adapted model is numerically identical to zero-shot before training, so the
+pre-training measurement reproduces the published baseline exactly and any change is
+attributable to learning. Adapter weights are a few MB, not 1.5 GB, and fold back into
+the base weights at inference for zero added latency.
+
+**This worked only after diagnosing why the previous attempt failed.**
+
+An earlier approach — training a residual adapter on *frozen* embeddings — degraded
+retrieval across ~40 configurations on two datasets, and the degradation was invariant
+to a 30× learning-rate range and a 1000× difference in training-set size. That ruled
+out optimisation and data volume and pointed at the objective. The cause was the
+contrastive loss being initialised at the SigLIP paper's published defaults
+(temperature 10, bias −10) rather than the pretrained model's own converged values
+(**temperature 112.67, bias −16.77**) — an 11× mismatch, which made the optimiser
+distort a well-conditioned representation to compensate for a mis-set scalar. Stage 2
+initialises the loss from the model's own parameters and changes the encoder itself
+rather than a head on top of it.
+
+The negative result and its diagnosis are reported alongside the positive one.
+
+---
 
 ### OCR: a CRNN trained from scratch
 
@@ -160,6 +196,13 @@ python scripts/train_crnn.py --epochs 6             # ~33 min on an M-series GPU
 python scripts/compare_ocr.py                       # CRNN vs Apple Vision on IIIT-5K
 ```
 
+Fine-tune the vision-language encoder:
+
+```bash
+python scripts/prepare_flickr30k.py                 # leakage-checked download
+python scripts/train_lora.py --epochs 2             # ~47 min on an M-series GPU
+```
+
 Every script writes a JSON record to `results/` including model version, device,
 seed, git SHA and platform.
 
@@ -205,6 +248,7 @@ src/contextfuse/
   reranker.py     RankNet pairwise objective
   losses.py       SigLIP sigmoid contrastive loss; CLIP InfoNCE for comparison
   adapter.py      residual bottleneck adapter (identity at initialisation)
+  lora.py         low-rank adaptation, implemented from Hu et al. (2021)
   metrics.py      Recall@k, P@k, MRR, nDCG@k, bootstrap CIs
   stats.py        paired bootstrap significance testing
   crnn.py         CNN -> BiLSTM word recognizer (Shi et al. 2015)
@@ -250,6 +294,15 @@ feature map keeps its width, that map is read as a sequence of 26 frames, and CT
 sums the probability of every frame-to-character alignment that collapses to the
 target word. The blank symbol is what allows repeated letters — without it "hello"
 would collapse to "helo".
+
+**Why LoRA rather than full fine-tuning.** A full fine-tune of a 375M-parameter model
+means holding the weights, their gradients and two Adam moment buffers — roughly 4× the
+model in memory — and it overfits immediately on a small dataset. LoRA learns two thin
+matrices whose product is added to each frozen weight: `W' = W + (α/r)·BA`, costing
+`r(d+k)` parameters instead of `d·k`. For one 768×768 projection at rank 8 that is
+12,288 instead of 589,824 — 48× fewer. `B` starts at zero so training begins from the
+pretrained function exactly, and `α/r` scaling keeps the update magnitude independent
+of the rank so changing `r` does not force every other hyperparameter to be retuned.
 
 **Why per-query adaptive fusion.** A fixed weight cannot serve both `"vellore"` — a
 rare term appearing verbatim in four images — and `"logical reasoning question"`,

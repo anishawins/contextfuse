@@ -1,0 +1,91 @@
+{
+  "tag": "lora_siglip2_flickr30k",
+  "timestamp_utc": "2026-09-13T19:27:54+00:00",
+  "config": {
+    "epochs": 2,
+    "batch_size": 32,
+    "lr": 0.0001,
+    "rank": 8,
+    "alpha": 16,
+    "lora_dropout": 0.05,
+    "targets": "q_proj,v_proj",
+    "max_train": null,
+    "eval_images": 1000,
+    "eval_every": 400,
+    "select_on": "recall@1",
+    "smoke": false,
+    "seed": 0
+  },
+  "device": "mps",
+  "lora": {
+    "layers_adapted": 48,
+    "targets": [
+      "q_proj",
+      "v_proj"
+    ],
+    "rank": 8,
+    "alpha": 16,
+    "lora_parameters": 589824,
+    "total_parameters": 375777794,
+    "trainable_parameters": 589824,
+    "trainable_fraction": 0.00156960844791164,
+    "example_layers": [
+      "text_model.encoder.layers.0.self_attn.v_proj",
+      "text_model.encoder.layers.0.self_attn.q_proj",
+      "text_model.encoder.layers.1.self_attn.v_proj",
+      "text_model.encoder.layers.1.self_attn.q_proj"
+    ]
+  },
+  "loss_init": {
+    "logit_scale": 4.724453449249268,
+    "logit_bias": -16.771724700927734,
+    "note": "taken from the pretrained model, not the paper's generic init"
+  },
+  "baseline_val": {
+    "recall@1": 0.7626000046730042,
+    "recall@5": 0.9283999800682068,
+    "recall@10": 0.9580000042915344
+  },
+  "baseline_test": {
+    "recall@1": 0.7379999756813049,
+    "recall@5": 0.9129999876022339,
+    "recall@10": 0.949999988079071
+  },
+  "final_test": {
+    "recall@1": 0.8001999855041504,
+    "recall@5": 0.9485999941825867,
+    "recall@10": 0.973800003528595
+  },
+  "selection_metric": "recall@1",
+  "best_val_selected": 0.8167999982833862,
+  "history": [
+    {
+      "step": 400,
+      "loss": 0.4379621896147728,
+      "recall@1": 0.805400013923645,
+      "recall@5": 0.9539999961853027,
+      "recall@10": 0.9765999913215637
+    },
+    {
+      "step": 800,
+      "loss": 0.3987468135356903,
+      "recall@1": 0.8141999840736389,
+      "recall@5": 0.9589999914169312,
+      "recall@10": 0.9796000123023987
+    },
+    {
+      "step": 1200,
+      "loss": 0.3336557471752167,
+      "recall@1": 0.8167999982833862,
+      "recall@5": 0.9620000123977661,
+      "recall@10": 0.9805999994277954
+    },
+    {
+      "step": 1600,
+      "loss": 0.29641277112066744,
+      "recall@1": 0.8145999908447266,
+      "recall@5": 0.9603999853134155,
+      "recall@10": 0.9789999723434448
+    }
+  ]
+}

@@ -31,3 +31,6 @@ mlruns/
 
 # local run logs
 run.log
+
+# macOS
+.DS_Store
