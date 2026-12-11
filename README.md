@@ -27,25 +27,63 @@ $ python scripts/search.py "postgres connection refused"
 Measured on **107 held-out queries** from ViDoRe V3 Computer Science (1,360 document
 pages, graded relevance). Intervals are 95% percentile bootstrap over queries.
 
+**Text source.** BM25 here searches the page text the benchmark ships with each page
+(publisher-extracted markdown), so every number that uses BM25 is a **perfect-OCR upper
+bound**. In the app, text comes from Apple Vision OCR on your own images; measuring the
+gap on the benchmark is the next experiment.
+
 | Configuration | nDCG@10 | Recall@10 | MRR@10 |
 |---|---:|---:|---:|
-| SigLIP 2 only (dense) | 0.078 `[0.049, 0.112]` | 0.070 | 0.168 |
-| BM25 over OCR text | 0.630 `[0.576, 0.685]` | 0.633 | 0.803 |
-| Fixed-α fusion | 0.637 `[0.584, 0.691]` | 0.640 | 0.817 |
-| **Learned reranker** | **0.640** `[0.587, 0.693]` | **0.643** | 0.807 |
+| SigLIP 2 only, whole page (dense) | 0.078 `[0.049, 0.112]` | 0.070 | 0.168 |
+| **SigLIP 2 only, best of 2×3 tiles** | **0.334** `[0.278, 0.393]` | 0.377 | 0.478 |
+| BM25 over page text | 0.630 `[0.576, 0.685]` | 0.633 | 0.803 |
+| Fixed-α fusion, whole page | 0.637 `[0.584, 0.691]` | 0.640 | 0.817 |
+| Learned reranker, whole page | 0.640 `[0.587, 0.693]` | 0.643 | 0.807 |
+| **Fixed-α fusion, tiled** | **0.649** `[0.595, 0.705]` | 0.651 | **0.833** |
+| Learned reranker, tiled | 0.646 `[0.590, 0.699]` | 0.663 | 0.812 |
+| Cross-encoder (MS MARCO MiniLM) over tiled fusion | 0.633 `[0.577, 0.688]` | 0.651 | 0.791 |
 
-**Learned reranker vs BM25: +0.0094 nDCG@10, 95% CI [+0.0004, +0.0191], p = 0.041**
-(paired bootstrap, 10,000 resamples). The effect is small and established; it is
-reported as both.
+**Tiling vs whole page (dense only): +0.256 nDCG@10, 95% CI [+0.201, +0.314], p < 0.001**
+(71 queries better, 6 worse). **Tiled fusion vs BM25: +0.019, CI [+0.003, +0.034], p = 0.016**,
+twice the learned reranker's whole-page gain. Paired bootstrap, 10,000 resamples.
+
+Once the visual signal was fixed, a single tuned weight matched the learned reranker
+(reranker − fusion: −0.003, p = 0.69), so the simpler model is the recommendation. A
+zero-shot web-search cross-encoder did not help (−0.016 vs tiled fusion, p = 0.30) and costs
+58 ms per page on a CPU: reported as a negative result.
+
+### Six languages
+
+The 213 information needs are also asked in French, German, Italian, Portuguese and
+Spanish against the same English pages (`scripts/run_multilingual.py`, test n = 107 per
+language). BM25 collapses outside English (0.630 → 0.125–0.288), because a French query
+shares few words with an English page.
+
+| | BM25 | Tiled dense | Fusion, one pooled α | Fusion, per-language α (dev) | Fusion, **adaptive α (untuned)** |
+|---|---:|---:|---:|---:|---:|
+| All 642 test queries | 0.276 | 0.180 | 0.304 | **0.329** | 0.304 |
+
+The app's adaptive weighting (`adaptive.py`), with **no tuning at all**, beats BM25 by
+**+0.028, CI [+0.019, +0.037], p < 0.001** across all six languages, significantly in four of
+them and never significantly worse in any. A per-language weight tuned on dev does better
+still (+0.053, CI [+0.037, +0.069]), at the cost of needing the query's language. German is an open question:
+the tiled dense retriever scores only 0.039 there, against 0.15–0.20 in the other non-English
+languages.
 
 ### Two findings worth the report
 
-**Lexical retrieval beats dense visual retrieval by 8.1× on document images.**
+**Lexical retrieval beats whole-page visual retrieval by 8.1× on document images.**
 Pages are rendered at 1700×2200; SigLIP 2 ingests 224×224. Body text does not
 survive that reduction, so the encoder matches page *layout* rather than page
 *content*. Mean pairwise cosine between page embeddings is **0.795** — it can
 barely tell the pages apart. This is the measured reason the architecture keeps
 OCR and lexical search rather than replacing them with a vision model.
+
+**Tiling fixes most of it.** Cutting each page into a 2×3 grid of overlapping tiles and
+scoring a page by its best tile (`tiling.py`) raises dense nDCG@10 from 0.078 to 0.334
+(4.3×) and lowers the mean pairwise cosine to 0.676. The app indexes your images the same
+way: 2×3 for portrait, 3×2 for landscape, whole image kept as one view, so photos and
+diagrams are never judged by fragments alone.
 
 **Adapter fine-tuning on frozen embeddings did not work, across ~40 configurations
 on two datasets.** Degradation was invariant to a 30× learning-rate range and to a
@@ -141,14 +179,12 @@ accuracy. It is a component study and a research baseline, and is reported as on
                     ┌─ OCR (Apple Vision) ──→ BM25 inverted index ──┐
   image files ──────┤                                                ├──→ candidates
                     └─ SigLIP 2 (ViT-B/16) ──→ 768-d unit vectors ──┘      (top-100
+                       whole image + 2×3 / 3×2 tiles, best view wins
                                                                             from each)
                                                         │
                                                         ▼
-                            17 within-query features (scores, ranks, IDF stats,
-                                    term coverage, length normalisation)
-                                                        │
-                                                        ▼
-                              RankNet reranker · 433 parameters · PyTorch
+        app: min-max fusion, weight α chosen per query from term rarity (adaptive.py)
+        benchmark: also 17 within-query features → RankNet reranker (433 params)
                                                         │
                                                         ▼
                         ranked results + per-signal explanation + dedup
@@ -186,6 +222,14 @@ python scripts/run_baseline.py      # config B — SigLIP only
 python scripts/run_bm25.py          # config A — BM25 over OCR
 python scripts/run_hybrid.py        # config D — fusion, α tuned on dev
 python scripts/train_reranker.py    # config F — learned reranker + ablation
+
+# week-1 experiments
+python scripts/embed_pages.py --mode full            # whole-page vectors (resumable)
+python scripts/embed_pages.py --mode tiles --grid 2x3
+python scripts/run_tiled.py                          # tiling vs whole page, + fusion
+CF_DENSE=tiles2x3 python scripts/train_reranker.py   # reranker on the tiled signal
+python scripts/run_cross_encoder.py                  # pre-trained text reranker
+python scripts/run_multilingual.py                   # 6 languages, adaptive α
 ```
 
 Train and evaluate the OCR network:
@@ -256,9 +300,10 @@ src/contextfuse/
   textdata.py     MJSynth / IIIT-5K loaders, CTC collation
   ocr.py          Apple Vision / Tesseract with explicit fallback
   ingest.py       scanning, perceptual dedup, privacy filtering
+  tiling.py       grid tiles + max-sim, so the 224-px encoder can read text
   api.py          FastAPI service
 scripts/          one runnable experiment or utility each
-tests/            30 tests — metrics, losses, ingest, adaptive weighting, stats
+tests/            54 tests — metrics, losses, LoRA, ingest, tiling, adaptive weighting, stats
 ```
 
 ~5,200 lines of Python.
@@ -317,8 +362,10 @@ the same way stopwords are.
 
 - All 1,360 benchmark pages come from two OpenStax textbooks rendered identically.
   Results may not transfer to visually heterogeneous corpora.
-- The established gain over BM25 is small (+0.0094); 53 of 107 queries are unchanged
-  by reranking.
+- Gains over BM25 are small (+0.0094 reranker, +0.019 tiled fusion); about half of the
+  queries are unchanged.
+- The learned reranker is a benchmark result; the app uses adaptive fusion.
+- All BM25 numbers use the benchmark's provided page text (perfect-OCR upper bound).
 - 630 of the benchmark's 1,290 queries are machine-generated. BM25 scored *higher*
   on human queries (0.671 vs 0.579), so there is no evidence of leakage — but the
   provenance is disclosed.

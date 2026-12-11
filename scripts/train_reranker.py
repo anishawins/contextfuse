@@ -2,6 +2,10 @@
 """
 Configuration F: a learned contextual reranker.
 
+DENSE SIGNAL: set CF_DENSE=tiles2x3 to feed the reranker SigLIP scores from the
+tiled index (a page's best-matching tile, see scripts/run_tiled.py) instead of
+whole-page embeddings. Results then go to results/learned_reranker__tiles2x3.json.
+
     python scripts/train_reranker.py
 
 PROTOCOL, which is the part a strict examiner will check first:
@@ -56,6 +60,9 @@ from contextfuse.stats import describe, paired_bootstrap      # noqa: E402
 
 TOPK = 100
 SEED = 0
+import os  # noqa: E402
+DENSE = os.environ.get("CF_DENSE", "full")      # "full" or e.g. "tiles2x3"
+SUFFIX = "" if DENSE == "full" else f"__{DENSE}"
 
 
 def build_dataset():
@@ -63,8 +70,14 @@ def build_dataset():
     qids = sorted(bench.queries)
     dev, test = split_queries({q: bench.need_of[q] for q in qids})
 
-    z = np.load(next((ROOT / "data" / "embeddings").glob("vidore_cs__*.npz")))
+    emb_dir = ROOT / "data" / "embeddings"
+    if DENSE == "full":
+        legacy = sorted(emb_dir.glob("vidore_cs__*.npz"))
+        z = np.load(legacy[0] if legacy else emb_dir / "pages__siglip2-base-patch16-224__full.npz")
+    else:
+        z = np.load(emb_dir / f"pages__siglip2-base-patch16-224__{DENSE}.npz")
     pages, ids = z["emb"], [int(i) for i in z["ids"]]
+    per_page = int(z["per_page"]) if "per_page" in z else 1
 
     cache = ROOT / "data" / "embeddings" / "vidore_cs_queries_english.npz"
     if cache.exists():
@@ -80,7 +93,7 @@ def build_dataset():
 
     data = {}
     for i, q in enumerate(qids):
-        dense_all = q_emb[i] @ pages.T
+        dense_all = (q_emb[i] @ pages.T).reshape(len(ids), per_page).max(axis=1)   # max-sim over tiles
         top_d = np.argsort(-dense_all)[:TOPK]
         dense = {ids[j]: float(dense_all[j]) for j in top_d}
         lex = dict(bm25.search(bench.queries[q], k=TOPK))
@@ -193,8 +206,9 @@ def main() -> None:
                                                key=lambda kv: -kv[1])[:10]] for q in test}
     runs["B_siglip"] = {q: [c for c, _ in sorted(data[q]["dense"].items(),
                                                  key=lambda kv: -kv[1])[:10]] for q in test}
-    alpha = json.loads((ROOT / "results" / "hybrid__english.json").read_text()
-                       )["protocol"]["best_alpha_bm25"]
+    alpha = (json.loads((ROOT / "results" / "hybrid__english.json").read_text())["protocol"]["best_alpha_bm25"]
+             if DENSE == "full" else
+             json.loads((ROOT / "results" / "tiled_dense.json").read_text())["protocol"]["fusion_alpha_bm25"]["max_tile"])
     runs["D_fixed_fusion"] = {q: weighted_fusion([data[q]["lex"], data[q]["dense"]],
                                                  [alpha, 1 - alpha]) for q in test}
     model.eval()
@@ -258,9 +272,9 @@ def main() -> None:
         abl[label] = v
         print(f"  without {label:<28} {v:.4f}   ({v-full:+.4f})")
 
-    out = ROOT / "results" / "learned_reranker.json"
+    out = ROOT / "results" / f"learned_reranker{SUFFIX}.json"
     out.write_text(json.dumps({
-        "tag": "learned_reranker",
+        "tag": f"learned_reranker{SUFFIX}", "dense_signal": DENSE,
         "timestamp_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "protocol": {"candidates": "union of top-100 BM25 and top-100 dense",
                      "selection": "5-fold CV over dev", "test_n": len(test),
@@ -274,8 +288,8 @@ def main() -> None:
         "feature_ablation": abl, "feature_names": FEATURE_NAMES,
     }, indent=2, default=float))
     torch.save({"state": model.state_dict(), "mu": mu, "sd": sd},
-               ROOT / "data" / "reranker.pt")
-    print(f"\n  saved -> results/{out.name}  and  data/reranker.pt")
+               ROOT / "data" / f"reranker{SUFFIX}.pt")
+    print(f"\n  saved -> results/{out.name}  and  data/reranker{SUFFIX}.pt")
     print(f"  total {time.perf_counter()-t0:.0f}s")
 
 

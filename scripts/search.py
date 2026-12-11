@@ -28,6 +28,7 @@ from _venv_check import require_venv                        # noqa: E402
 require_venv()
 
 from contextfuse.adaptive import decide_alpha               # noqa: E402
+from contextfuse.tiling import max_by_owner                 # noqa: E402
 from contextfuse.embed import SigLIPEncoder                 # noqa: E402
 from contextfuse.fusion import minmax                       # noqa: E402
 from contextfuse.ingest import hamming                      # noqa: E402
@@ -76,7 +77,12 @@ def main() -> None:
     t0 = time.perf_counter()
     enc = SigLIPEncoder()
     q_vec = enc.encode_texts([query])[0]
-    dense = {int(r["id"]): float(s) for r, s in zip(records, emb @ q_vec)}
+    whole = emb @ q_vec
+    if (DATA / "tile_embeddings.npy").exists():
+        te, to = np.load(DATA / "tile_embeddings.npy"), np.load(DATA / "tile_owner.npy")
+        if len(te):          # best view of each image: whole image or any tile
+            whole = np.maximum(whole, max_by_owner(te @ q_vec, to, len(records)))
+    dense = {int(r["id"]): float(s) for r, s in zip(records, whole)}
     lex = dict(bm25.search(query, k=len(records)))
     t_search = (time.perf_counter() - t0) * 1000
 

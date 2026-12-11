@@ -25,6 +25,7 @@ from PIL import Image
 from pydantic import BaseModel, Field
 
 from contextfuse.adaptive import decide_alpha
+from contextfuse.tiling import max_by_owner
 from contextfuse.embed import SigLIPEncoder
 from contextfuse.fusion import minmax
 from contextfuse.ingest import hamming
@@ -73,6 +74,10 @@ class Index:
                 "No index found. Run: python scripts/build_personal_index.py <folder>")
         self.records = json.loads((DATA / "records.json").read_text())
         self.emb = np.load(DATA / "embeddings.npy")
+        # Tiles are optional so an index built before tiling still loads.
+        te, to = DATA / "tile_embeddings.npy", DATA / "tile_owner.npy"
+        self.tile_emb = np.load(te) if te.exists() else np.zeros((0, self.emb.shape[1]), np.float32)
+        self.tile_owner = np.load(to) if to.exists() else np.zeros(0, np.int64)
         with (DATA / "bm25.pkl").open("rb") as fh:
             self.bm25 = pickle.load(fh)
         self.by_id = {r["id"]: r for r in self.records}
@@ -97,7 +102,11 @@ class Index:
             d = decide_alpha(q, self.bm25)
             alpha, reason = d.alpha, d.explanation
         vec = self.encoder.encode_texts([q])[0]
-        dense = {int(r["id"]): float(s) for r, s in zip(self.records, self.emb @ vec)}
+        whole = self.emb @ vec
+        if len(self.tile_emb):
+            # each image scores as its best view: the whole image or any tile
+            whole = np.maximum(whole, max_by_owner(self.tile_emb @ vec, self.tile_owner, len(self.records)))
+        dense = {int(r["id"]): float(s) for r, s in zip(self.records, whole)}
         lex = dict(self.bm25.search(q, k=len(self.records)))
         dn, ln = minmax(dense), minmax(lex)
         fused = {i: alpha * ln.get(i, 0.0) + (1 - alpha) * dn.get(i, 0.0) for i in dense}

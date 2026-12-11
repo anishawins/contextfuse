@@ -29,6 +29,7 @@ require_venv()
 from contextfuse.embed import SigLIPEncoder              # noqa: E402
 from contextfuse.ingest import scan                      # noqa: E402
 from contextfuse.lexical import BM25                     # noqa: E402
+from contextfuse.tiling import grid_for, tiles_of        # noqa: E402
 from contextfuse.ocr import get_engine                    # noqa: E402
 
 OUT = ROOT / "data" / "personal"
@@ -41,6 +42,8 @@ def main() -> None:
                     help="index files whose names look sensitive (default: skip)")
     ap.add_argument("--ocr", default="auto", choices=["auto", "apple", "tesseract"])
     ap.add_argument("--batch-size", type=int, default=16)
+    ap.add_argument("--no-tiles", action="store_true",
+                    help="whole-image embeddings only (faster, but small text is unreadable)")
     a = ap.parse_args()
 
     folder = a.folder.expanduser().resolve()
@@ -105,15 +108,36 @@ def main() -> None:
     t0 = time.perf_counter()
     imgs = [Image.open(r.path) for r in records]
     emb = enc.encode_images(imgs, batch_size=a.batch_size)
+
+    # Tiles: each image is also cut into a grid (2x3 portrait, 3x2 landscape) so
+    # the 224-pixel encoder can read its text. See contextfuse/tiling.py.
+    tile_emb = np.zeros((0, emb.shape[1]), dtype=np.float32)
+    tile_owner = np.zeros(0, dtype=np.int64)
+    if not a.no_tiles:
+        owners, chunks, buf = [], [], []
+        for k, im in enumerate(tqdm(imgs, desc="tiles", unit="img")):
+            cols, rows = grid_for(*im.size)
+            ts = tiles_of(im.convert("RGB"), cols, rows)
+            buf += ts
+            owners += [k] * len(ts)
+            if len(buf) >= 64:
+                chunks.append(enc.encode_images(buf, batch_size=a.batch_size))
+                buf = []
+        if buf:
+            chunks.append(enc.encode_images(buf, batch_size=a.batch_size))
+        if chunks:
+            tile_emb, tile_owner = np.vstack(chunks).astype(np.float32), np.asarray(owners)
     for im in imgs:
         im.close()
-    print(f"  {time.perf_counter()-t0:.1f}s  shape={emb.shape}  device={enc.device}")
+    print(f"  {time.perf_counter()-t0:.1f}s  images={emb.shape}  tiles={tile_emb.shape}  device={enc.device}")
 
     # ---- 4. save --------------------------------------------------------
     bm25 = BM25([r.ocr_text for r in records], [r.id for r in records])
     print(f"  BM25 index: {bm25.stats()}")
 
     np.save(OUT / "embeddings.npy", emb)
+    np.save(OUT / "tile_embeddings.npy", tile_emb)
+    np.save(OUT / "tile_owner.npy", tile_owner)
     (OUT / "records.json").write_text(
         json.dumps([r.to_dict() for r in records], indent=2))
     with (OUT / "bm25.pkl").open("wb") as fh:
@@ -123,6 +147,7 @@ def main() -> None:
         "near_duplicates": dupes, "skipped": len(skipped),
         "ocr_engine": engine.name, "model": enc.ckpt,
         "embedding_dim": int(emb.shape[1]),
+        "tiles": int(len(tile_emb)), "tiling": "off" if a.no_tiles else "2x3 portrait / 3x2 landscape, 10% overlap",
     }, indent=2))
 
     print(f"\nindex written to data/personal/  ({len(records)} images)")
